@@ -22,3 +22,28 @@ def test_register_cannot_choose_admin_role(client):
 
     assert response.status_code == 201
     assert response.json()["role"] == "user"
+    
+    
+
+def test_login_returns_token(client):
+    client.post("/api/auth/register", json=USER)
+
+    response = client.post("/api/auth/login", json=USER)
+
+    assert response.status_code == 200
+    assert response.json()["token_type"] == "bearer"
+    assert response.json()["access_token"]
+
+
+def test_login_rejects_wrong_password(client):
+    client.post("/api/auth/register", json=USER)
+
+    response = client.post("/api/auth/login", json={**USER, "password": "wrong-pass"})
+
+    assert response.status_code == 401
+
+
+def test_login_rejects_unknown_email(client):
+    response = client.post("/api/auth/login", json=USER)
+
+    assert response.status_code == 401
