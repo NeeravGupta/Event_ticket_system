@@ -1,9 +1,15 @@
-"""Password security and login tokens."""
+"""Passwords, login tokens and access control."""
 import os
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
 import jwt
+from fastapi import Depends, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.models import User
 
 # Set SECRET_KEY in production. The default is only for local development.
 SECRET_KEY = os.getenv("SECRET_KEY", "local-development-key-change-me-please")
@@ -24,3 +30,32 @@ def create_access_token(user_id: int) -> str:
     return jwt.encode(
         {"sub": str(user_id), "exp": expires_at}, SECRET_KEY, algorithm=ALGORITHM
     )
+
+
+bearer = HTTPBearer(auto_error=False)
+
+
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+    db: Session = Depends(get_db),
+) -> User:
+    """Return the logged-in user, or reject the request with 401."""
+    unauthorised = HTTPException(status_code=401, detail="Please log in")
+    if credentials is None:
+        raise unauthorised
+    try:
+        payload = jwt.decode(
+            credentials.credentials, SECRET_KEY, algorithms=[ALGORITHM]
+        )
+    except jwt.InvalidTokenError:  # forged, damaged or expired
+        raise unauthorised
+    user = db.get(User, int(payload["sub"]))
+    if user is None:
+        raise unauthorised
+    return user
+
+
+def require_admin(user: User = Depends(get_current_user)) -> User:
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admins only")
+    return user

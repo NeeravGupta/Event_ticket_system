@@ -4,7 +4,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth import hash_password, verify_password
-from app.models import User
+from app.models import Event, User
+from app.schemas import EventCreate
 
 
 class EmailAlreadyRegistered(Exception):
@@ -12,6 +13,10 @@ class EmailAlreadyRegistered(Exception):
 
 
 class InvalidCredentials(Exception):
+    pass
+
+
+class DuplicateEventCode(Exception):
     pass
 
 
@@ -31,3 +36,14 @@ def authenticate(db: Session, email: str, password: str) -> User:
     if user is None or not verify_password(password, user.password_hash):
         raise InvalidCredentials
     return user
+
+
+def create_event(db: Session, data: EventCreate) -> Event:
+    event = Event(**data.model_dump())
+    db.add(event)
+    try:
+        db.commit()
+    except IntegrityError:  # event_code is unique
+        db.rollback()
+        raise DuplicateEventCode
+    return event
