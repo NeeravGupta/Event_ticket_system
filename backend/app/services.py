@@ -1,12 +1,17 @@
 """Business rules, kept separate from HTTP handling."""
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.auth import hash_password
+from app.auth import hash_password, verify_password
 from app.models import User
 
 
 class EmailAlreadyRegistered(Exception):
+    pass
+
+
+class InvalidCredentials(Exception):
     pass
 
 
@@ -18,4 +23,11 @@ def register_user(db: Session, email: str, password: str) -> User:
     except IntegrityError:  # the unique email rule in the database
         db.rollback()
         raise EmailAlreadyRegistered
+    return user
+
+
+def authenticate(db: Session, email: str, password: str) -> User:
+    user = db.scalar(select(User).where(User.email == email))
+    if user is None or not verify_password(password, user.password_hash):
+        raise InvalidCredentials
     return user

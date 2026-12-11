@@ -15,3 +15,12 @@ class UserOut(BaseModel):
     id: int
     email: EmailStr
     role: str
+
+
+class UserLogin(UserRegister):
+    """Login takes the same fields as registration."""
+
+
+class Token(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
