@@ -1,0 +1,7 @@
+__pycache__/
+.venv/
+*.db
+.env
+.coverage
+node_modules/
+dist/
