@@ -1,0 +1,8 @@
+@import "tailwindcss";
+
+body {
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: linear-gradient(135deg, #eef2ff 0%, #ffffff 45%, #f5f3ff 100%);
+  min-height: 100vh;
+  color: #0f172a;
+}
