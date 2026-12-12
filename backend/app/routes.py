@@ -32,6 +32,12 @@ def register(data: UserRegister, db: Session = Depends(get_db)):
         raise HTTPException(status_code=409, detail="Email already registered")
 
 
+@router.get("/auth/me", response_model=UserOut)
+def me(user: User = Depends(get_current_user)):
+    """Lets the frontend ask who is logged in and whether they are an admin."""
+    return user
+
+
 @router.post("/auth/login", response_model=Token)
 def login(data: UserLogin, db: Session = Depends(get_db)):
     try:
