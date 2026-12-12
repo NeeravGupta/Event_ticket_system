@@ -55,3 +55,9 @@ def admin_headers(client, session_factory):
         admin.role = "admin"
         db.commit()
     return headers
+
+
+@pytest.fixture
+def other_user_headers(client):
+    """A second, different normal user."""
+    return _login(client, "other@example.com")
