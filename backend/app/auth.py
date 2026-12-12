@@ -21,7 +21,12 @@ def hash_password(password: str) -> str:
     return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
 
 
+MAX_PASSWORD_BYTES = 72  # bcrypt ignores or rejects anything longer
+
+
 def verify_password(password: str, password_hash: str) -> bool:
+    if len(password.encode()) > MAX_PASSWORD_BYTES:
+        return False  # cannot match, and bcrypt would raise an error
     return bcrypt.checkpw(password.encode(), password_hash.encode())
 
 

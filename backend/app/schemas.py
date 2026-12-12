@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from typing import Annotated
 
 from pydantic import (
+    AfterValidator,
     AwareDatetime,
     BaseModel,
     ConfigDict,
@@ -12,10 +13,18 @@ from pydantic import (
     field_validator,
 )
 
+from app.auth import MAX_PASSWORD_BYTES
+
+
+def _fits_bcrypt(password: str) -> str:
+    if len(password.encode()) > MAX_PASSWORD_BYTES:
+        raise ValueError(f"Password must be at most {MAX_PASSWORD_BYTES} bytes")
+    return password
+
 
 class UserRegister(BaseModel):
     email: EmailStr
-    password: str
+    password: Annotated[str, Field(min_length=8), AfterValidator(_fits_bcrypt)]
 
 
 class UserOut(BaseModel):
@@ -28,8 +37,11 @@ class UserOut(BaseModel):
     role: str
 
 
-class UserLogin(UserRegister):
-    """Login takes the same fields as registration."""
+class UserLogin(BaseModel):
+    """Login accepts any password: a wrong one is a 401, not a format error."""
+
+    email: EmailStr
+    password: str
 
 
 class Token(BaseModel):

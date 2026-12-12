@@ -244,3 +244,19 @@ def cancel_booking(db: Session, user_id: int, booking_id: int) -> Booking:
     db.commit()
     db.refresh(booking)
     return booking
+
+
+def create_admin(db: Session, email: str, password: str) -> User:
+    """Make an admin. Admins cannot be created through the public API.
+
+    If the email is already registered, that user is promoted and keeps
+    their existing password.
+    """
+    user = db.scalar(select(User).where(User.email == email))
+    if user is None:
+        user = User(email=email, password_hash=hash_password(password), role="admin")
+        db.add(user)
+    else:
+        user.role = "admin"
+    db.commit()
+    return user
