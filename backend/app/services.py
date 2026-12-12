@@ -30,6 +30,22 @@ class EventStarted(Exception):
     pass
 
 
+class EventHasBookings(Exception):
+    pass
+
+
+class BookingNotFound(Exception):
+    pass
+
+
+class NotYourBooking(Exception):
+    pass
+
+
+class AlreadyCancelled(Exception):
+    pass
+
+
 class NotEnoughSeats(Exception):
     def __init__(self, available: int):
         self.available = available
@@ -83,6 +99,11 @@ def delete_event(db: Session, event_id: int) -> None:
     event = db.get(Event, event_id)
     if event is None:
         raise EventNotFound
+    has_bookings = db.scalar(
+        select(func.count()).select_from(Booking).where(Booking.event_id == event_id)
+    )
+    if has_bookings:  # keep the booking history intact
+        raise EventHasBookings
     db.delete(event)
     db.commit()
 
@@ -175,3 +196,51 @@ def add_seats(db: Session, event_id: int, seats: int) -> Event:
         raise EventNotFound
     db.commit()
     return _fresh_event(db, event_id)
+
+
+def list_user_bookings(db: Session, user_id: int) -> list[Booking]:
+    query = (
+        select(Booking)
+        .where(Booking.user_id == user_id)
+        .order_by(Booking.booked_at.desc(), Booking.id.desc())
+    )
+    return list(db.scalars(query))
+
+
+def cancel_booking(db: Session, user_id: int, booking_id: int) -> Booking:
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    booking = db.scalar(
+        select(Booking)
+        .where(Booking.id == booking_id)
+        .execution_options(populate_existing=True)
+    )
+    if booking is None:
+        raise BookingNotFound
+    if booking.user_id != user_id:
+        raise NotYourBooking
+    if booking.status == "cancelled":
+        raise AlreadyCancelled
+    if booking.event.starts_at <= now:
+        raise EventStarted
+
+    # Only a still-confirmed booking can be switched to cancelled. If two
+    # cancel requests race, one of them changes zero rows and is refused, so
+    # the seats can only be returned once.
+    switched = db.execute(
+        update(Booking)
+        .where(Booking.id == booking_id, Booking.status == "confirmed")
+        .values(status="cancelled")
+        .execution_options(synchronize_session=False)
+    )
+    if switched.rowcount == 0:
+        db.rollback()
+        raise AlreadyCancelled
+    db.execute(
+        update(Event)
+        .where(Event.id == booking.event_id)
+        .values(seats_available=Event.seats_available + booking.tickets)
+        .execution_options(synchronize_session=False)
+    )
+    db.commit()
+    db.refresh(booking)
+    return booking

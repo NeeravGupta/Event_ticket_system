@@ -106,6 +106,10 @@ def delete_event(event_id: int, db: Session = Depends(get_db)):
         services.delete_event(db, event_id)
     except services.EventNotFound:
         raise HTTPException(status_code=404, detail="Event not found")
+    except services.EventHasBookings:
+        raise HTTPException(
+            status_code=409, detail="Event has bookings and cannot be deleted"
+        )
 
 
 @router.post("/events/{event_id}/book", response_model=BookingOut, status_code=201)
@@ -138,3 +142,29 @@ def add_event_seats(event_id: int, data: AddSeats, db: Session = Depends(get_db)
         return services.add_seats(db, event_id, data.seats)
     except services.EventNotFound:
         raise HTTPException(status_code=404, detail="Event not found")
+
+
+@router.get("/bookings/me", response_model=list[BookingOut])
+def my_bookings(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return services.list_user_bookings(db, user.id)
+
+
+@router.post("/bookings/{booking_id}/cancel", response_model=BookingOut)
+def cancel_booking(
+    booking_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    try:
+        return services.cancel_booking(db, user.id, booking_id)
+    except services.BookingNotFound:
+        raise HTTPException(status_code=404, detail="Booking not found")
+    except services.NotYourBooking:
+        raise HTTPException(status_code=403, detail="This is not your booking")
+    except services.AlreadyCancelled:
+        raise HTTPException(status_code=409, detail="Booking is already cancelled")
+    except services.EventStarted:
+        raise HTTPException(
+            status_code=409,
+            detail="The event has already started, so this booking cannot be cancelled",
+        )

@@ -1,8 +1,8 @@
 """Database tables."""
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import ForeignKey
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
 
@@ -39,3 +39,19 @@ class Booking(Base):
     total_price: Mapped[int]  # price at the time of booking x tickets
     booked_at: Mapped[datetime]  # UTC
     status: Mapped[str] = mapped_column(default="confirmed")  # or "cancelled"
+
+    event: Mapped[Event] = relationship()
+
+    @property
+    def event_name(self) -> str:
+        return self.event.name
+
+    @property
+    def event_starts_at(self) -> datetime:
+        return self.event.starts_at
+
+    @property
+    def can_cancel(self) -> bool:
+        """Only a confirmed booking for an event that has not started."""
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        return self.status == "confirmed" and self.event.starts_at > now
