@@ -1,9 +1,11 @@
 """HTTP endpoints."""
+from datetime import date
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app import services
-from app.auth import create_access_token, require_admin
+from app.auth import create_access_token, get_current_user, require_admin
 from app.database import get_db
 from app.schemas import (
     EventCreate,
@@ -45,3 +47,31 @@ def create_event(data: EventCreate, db: Session = Depends(get_db)):
         return services.create_event(db, data)
     except services.DuplicateEventCode:
         raise HTTPException(status_code=409, detail="Event code already exists")
+
+
+@router.get(
+    "/events", response_model=list[EventOut], dependencies=[Depends(get_current_user)]
+)
+def list_events(db: Session = Depends(get_db)):
+    return services.search_events(db)
+
+
+# Declared before any "/events/{id}" route so "search" is not read as an id.
+@router.get(
+    "/events/search",
+    response_model=list[EventOut],
+    dependencies=[Depends(get_current_user)],
+)
+def search_events(
+    name: str | None = None,
+    venue: str | None = None,
+    category: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    min_price: int | None = None,
+    max_price: int | None = None,
+    db: Session = Depends(get_db),
+):
+    return services.search_events(
+        db, name, venue, category, date_from, date_to, min_price, max_price
+    )
