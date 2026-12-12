@@ -75,3 +75,31 @@ class EventOut(EventCreate):
     @classmethod
     def to_utc(cls, value: datetime) -> datetime:
         return value.replace(tzinfo=timezone.utc)  # SQLite drops the zone
+
+
+# A whole number of at least 1. strict=True rejects 1.5, "2" and true.
+PositiveWholeNumber = Annotated[int, Field(strict=True, ge=1)]
+
+
+class BookingCreate(BaseModel):
+    tickets: PositiveWholeNumber
+
+
+class AddSeats(BaseModel):
+    seats: PositiveWholeNumber
+
+
+class BookingOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    event_id: int
+    tickets: int
+    total_price: int
+    status: str
+    booked_at: datetime
+
+    @field_validator("booked_at")
+    @classmethod
+    def mark_as_utc(cls, value: datetime) -> datetime:
+        return value.replace(tzinfo=timezone.utc)

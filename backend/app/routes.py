@@ -7,7 +7,11 @@ from sqlalchemy.orm import Session
 from app import services
 from app.auth import create_access_token, get_current_user, require_admin
 from app.database import get_db
+from app.models import User
 from app.schemas import (
+    AddSeats,
+    BookingCreate,
+    BookingOut,
     EventCreate,
     EventOut,
     EventUpdate,
@@ -100,5 +104,37 @@ def update_event(event_id: int, data: EventUpdate, db: Session = Depends(get_db)
 def delete_event(event_id: int, db: Session = Depends(get_db)):
     try:
         services.delete_event(db, event_id)
+    except services.EventNotFound:
+        raise HTTPException(status_code=404, detail="Event not found")
+
+
+@router.post("/events/{event_id}/book", response_model=BookingOut, status_code=201)
+def book_event(
+    event_id: int,
+    data: BookingCreate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    try:
+        return services.book_tickets(db, user.id, event_id, data.tickets)
+    except services.EventNotFound:
+        raise HTTPException(status_code=404, detail="Event not found")
+    except services.EventStarted:
+        raise HTTPException(status_code=409, detail="This event has already started")
+    except services.NotEnoughSeats as error:
+        detail = "Sold out" if error.available == 0 else (
+            f"Only {error.available} seats available"
+        )
+        raise HTTPException(status_code=409, detail=detail)
+
+
+@router.post(
+    "/events/{event_id}/add-seats",
+    response_model=EventOut,
+    dependencies=[Depends(require_admin)],
+)
+def add_event_seats(event_id: int, data: AddSeats, db: Session = Depends(get_db)):
+    try:
+        return services.add_seats(db, event_id, data.seats)
     except services.EventNotFound:
         raise HTTPException(status_code=404, detail="Event not found")

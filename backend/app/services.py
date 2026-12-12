@@ -1,12 +1,12 @@
 """Business rules, kept separate from HTTP handling."""
 from datetime import date, datetime, time, timedelta, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth import hash_password, verify_password
-from app.models import Event, User
+from app.models import Booking, Event, User
 from app.schemas import EventCreate, EventUpdate
 
 
@@ -24,6 +24,15 @@ class DuplicateEventCode(Exception):
 
 class EventNotFound(Exception):
     pass
+
+
+class EventStarted(Exception):
+    pass
+
+
+class NotEnoughSeats(Exception):
+    def __init__(self, available: int):
+        self.available = available
 
 
 def register_user(db: Session, email: str, password: str) -> User:
@@ -109,3 +118,60 @@ def search_events(
         query = query.where(Event.ticket_price <= max_price)
 
     return list(db.scalars(query.order_by(Event.starts_at)))
+
+
+def _fresh_event(db: Session, event_id: int) -> Event | None:
+    """Load an event straight from the database, ignoring anything remembered."""
+    query = select(Event).where(Event.id == event_id)
+    return db.scalar(query.execution_options(populate_existing=True))
+
+
+def book_tickets(db: Session, user_id: int, event_id: int, tickets: int) -> Booking:
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+
+    # One atomic statement checks the rules AND takes the seats. If two buyers
+    # race, the database handles them one at a time, so seats never go negative.
+    taken = db.execute(
+        update(Event)
+        .where(
+            Event.id == event_id,
+            Event.starts_at > now,
+            Event.seats_available >= tickets,
+        )
+        .values(seats_available=Event.seats_available - tickets)
+        .execution_options(synchronize_session=False)
+    )
+    event = _fresh_event(db, event_id)
+
+    if taken.rowcount == 0:  # nothing was booked: work out why
+        db.rollback()
+        if event is None:
+            raise EventNotFound
+        if event.starts_at <= now:
+            raise EventStarted
+        raise NotEnoughSeats(event.seats_available)
+
+    booking = Booking(
+        user_id=user_id,
+        event_id=event_id,
+        tickets=tickets,
+        total_price=event.ticket_price * tickets,
+        booked_at=now,
+        status="confirmed",
+    )
+    db.add(booking)
+    db.commit()
+    return booking
+
+
+def add_seats(db: Session, event_id: int, seats: int) -> Event:
+    added = db.execute(
+        update(Event)
+        .where(Event.id == event_id)
+        .values(seats_available=Event.seats_available + seats)
+        .execution_options(synchronize_session=False)
+    )
+    if added.rowcount == 0:
+        raise EventNotFound
+    db.commit()
+    return _fresh_event(db, event_id)
