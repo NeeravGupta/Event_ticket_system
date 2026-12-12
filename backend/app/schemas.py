@@ -1,11 +1,14 @@
 """Shapes of request and response data."""
 from datetime import datetime, timezone
+from typing import Annotated
 
 from pydantic import (
     AwareDatetime,
     BaseModel,
     ConfigDict,
     EmailStr,
+    Field,
+    StringConstraints,
     field_validator,
 )
 
@@ -34,19 +37,32 @@ class Token(BaseModel):
     token_type: str = "bearer"
 
 
-class EventCreate(BaseModel):
-    event_code: str
-    name: str
-    venue: str
-    category: str
+# Text that must contain something once surrounding spaces are removed.
+NonBlank = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
+class EventBase(BaseModel):
+    """Details an admin can edit. Seats are deliberately not included."""
+
+    event_code: NonBlank
+    name: NonBlank
+    venue: NonBlank
+    category: NonBlank
     starts_at: AwareDatetime  # the time zone is required
-    ticket_price: int
-    seats_available: int
+    ticket_price: int = Field(ge=0)
 
     @field_validator("starts_at")
     @classmethod
     def to_utc(cls, value: datetime) -> datetime:
         return value.astimezone(timezone.utc).replace(tzinfo=None)
+
+
+class EventCreate(EventBase):
+    seats_available: int = Field(ge=0)
+
+
+class EventUpdate(EventBase):
+    """Any seats_available sent with an update is ignored."""
 
 
 class EventOut(EventCreate):

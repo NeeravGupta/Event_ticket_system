@@ -10,6 +10,7 @@ from app.database import get_db
 from app.schemas import (
     EventCreate,
     EventOut,
+    EventUpdate,
     Token,
     UserLogin,
     UserOut,
@@ -75,3 +76,29 @@ def search_events(
     return services.search_events(
         db, name, venue, category, date_from, date_to, min_price, max_price
     )
+
+
+@router.put(
+    "/events/{event_id}",
+    response_model=EventOut,
+    dependencies=[Depends(require_admin)],
+)
+def update_event(event_id: int, data: EventUpdate, db: Session = Depends(get_db)):
+    try:
+        return services.update_event(db, event_id, data)
+    except services.EventNotFound:
+        raise HTTPException(status_code=404, detail="Event not found")
+    except services.DuplicateEventCode:
+        raise HTTPException(status_code=409, detail="Event code already exists")
+
+
+@router.delete(
+    "/events/{event_id}",
+    status_code=204,
+    dependencies=[Depends(require_admin)],
+)
+def delete_event(event_id: int, db: Session = Depends(get_db)):
+    try:
+        services.delete_event(db, event_id)
+    except services.EventNotFound:
+        raise HTTPException(status_code=404, detail="Event not found")

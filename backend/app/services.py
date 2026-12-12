@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import hash_password, verify_password
 from app.models import Event, User
-from app.schemas import EventCreate
+from app.schemas import EventCreate, EventUpdate
 
 
 class EmailAlreadyRegistered(Exception):
@@ -19,6 +19,10 @@ class InvalidCredentials(Exception):
 
 
 class DuplicateEventCode(Exception):
+    pass
+
+
+class EventNotFound(Exception):
     pass
 
 
@@ -40,15 +44,38 @@ def authenticate(db: Session, email: str, password: str) -> User:
     return user
 
 
+def _save_event(db: Session) -> None:
+    """Commit, turning a clash on the unique event code into a clear error."""
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise DuplicateEventCode
+
+
 def create_event(db: Session, data: EventCreate) -> Event:
     event = Event(**data.model_dump())
     db.add(event)
-    try:
-        db.commit()
-    except IntegrityError:  # event_code is unique
-        db.rollback()
-        raise DuplicateEventCode
+    _save_event(db)
     return event
+
+
+def update_event(db: Session, event_id: int, data: EventUpdate) -> Event:
+    event = db.get(Event, event_id)
+    if event is None:
+        raise EventNotFound
+    for field, value in data.model_dump().items():
+        setattr(event, field, value)
+    _save_event(db)
+    return event
+
+
+def delete_event(db: Session, event_id: int) -> None:
+    event = db.get(Event, event_id)
+    if event is None:
+        raise EventNotFound
+    db.delete(event)
+    db.commit()
 
 
 def search_events(
